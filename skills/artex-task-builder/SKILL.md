@@ -359,6 +359,47 @@ Rules:
 - Verify from inside the container: `docker exec artex-artex-1 ls -la /app/data/tasks/<ID>/uploads/`.
 - Keep it in sync: if the scope changes after the task exists, re-copy and say so in `UNBLOCKED.md`.
 
+## AUTOMATIC ENFORCEMENT CHECKLIST (never rely on memory)
+
+Every task build runs these; each line has a command and an expected result.
+
+```bash
+API=${ARTEX_URL:-http://127.0.0.1:8787}; ARTEX_ROOT=${ARTEX_ROOT:-$HOME/ARTEX}
+TOK=$(cat ~/.artex/token 2>/dev/null || cat ~/.config/artex/token)
+ID=<task id>
+```
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 1 | API answers | `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOK" $API/api/tasks` | `200` |
+| 2 | Task exists | `curl -s -H "Authorization: Bearer $TOK" $API/api/tasks/$ID` | the task JSON |
+| 3 | Goals lint | `lint_goals.py --task $ID --url $API --token-file ~/.artex/token` | `violations=0` |
+| 4 | Scope + assets registered | `curl -s ... $API/api/tasks/$ID/coverage` | denominator equals the registered inventory |
+| 5 | Policy uploaded | `docker exec artex-artex-1 ls /app/data/tasks/$ID/uploads/` | scope.md, scope.json, brief, DECISIONS.md |
+| 6 | Reports dir writable | `docker exec artex-artex-1 sh -c "mkdir -p /app/data/tasks/$ID/reports && touch /app/data/tasks/$ID/reports/.t && rm /app/data/tasks/$ID/reports/.t"` | no error |
+| 7 | Agent tooling | SQL below | every agent `web_search=t`, `interactive_shell=t`, and one `agent_visibility` row for the MCP it needs |
+| 8 | Reporter disk-first + template pointer | `select position('/app/data/report-template.md' in template_text) ...` | > 0 |
+| 9 | Planner anchor-first | `select position('ANCHOR EXHAUSTION' in template_text) ...` | > 0 |
+| 10 | P1 enforcer armed | `select agent_key, tool_names from agent_triggers;` | `p1enforcer` on `update_finding_report` |
+| 11 | Doctor / readiness | `ready.py`, `loop_monitor.py --target <t>` | rc 0 |
+| 12 | Checkpoint | `CHECKPOINT.json` with bytes + sha256 | present |
+
+Agent tooling SQL (run in the container DB):
+
+```sql
+UPDATE agents SET web_search=true, interactive_shell=true;
+INSERT INTO agent_visibility (agent_id, resource_kind, resource_id, mcp_tool_name, enabled)
+SELECT a.id, 'mcp', <mcp server id>, '', true FROM agents a ON CONFLICT DO NOTHING;
+```
+
+Known platform facts (do not rediscover them):
+
+- The task **description and goal are immutable through the API** (`task_metadata.go`): PATCH accepts name, pinned, plan_quiet_mode, target_gate, turbo. Update the name; if the operator insists on a new description, update the DB row and restart `artex-artex-1`.
+- Agent prompts and tool grants are DB-backed: `agents`, `agent_prompts` (versioned; `current_prompt_id`), `agent_triggers`, `tools.agents` (jsonb list of agent keys), `agent_visibility` (MCP per agent).
+- The report template lives at `/app/data/report-template.md` (host `$ARTEX_ROOT/data/report-template.md`), not embedded in the prompt.
+- `~/.artex/token` may be absent; the MCP bridge keeps the same token at `~/.config/artex/token`.
+- The task directory is root-owned: `sudo mkdir` + `sudo chown $USER` (passwordless sudo on this host).
+
 ## GATES
 
 - G1 task row exists and the folder id matches the task id.
