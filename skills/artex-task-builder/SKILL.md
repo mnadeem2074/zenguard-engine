@@ -350,10 +350,15 @@ cp "$CAMPAIGN/scope.md"          "$UP/scope.md"           # the human scope
 cp "$CAMPAIGN/state/scope.json"  "$UP/scope.json"         # the machine contract
 cp "$CAMPAIGN/02_program/"*      "$UP/" 2>/dev/null       # the program brief (txt/pdf)
 cp "$CAMPAIGN/00_memory/DECISIONS.md" "$UP/" 2>/dev/null  # the settled operator decisions
+# the RAW policy exactly as the operator gave it at kick-off (PDF, HTML, TXT - verbatim)
+cp "$CAMPAIGN"/02_program/* "$UP/" 2>/dev/null
+cp "$CAMPAIGN"/02_program/raw/* "$UP/" 2>/dev/null
 ```
 
 Rules:
 - Always: `scope.md`, `state/scope.json`, the program brief and `DECISIONS.md` (when present).
+- **The raw policy verbatim**: whatever the operator handed over at kick-off (the program page PDF, the policy HTML/text, the engagement letter). Never summarise, never reformat - the tester must read the original words. Keep the original file type and name (`program_brief.pdf` stays a PDF).
+- If the raw policy is only a URL, fetch and store it verbatim (`curl -L <url> -o uploads/policy.html`) and note the fetch date.
 - Anything else the operator ruled on (exclusions, rate rules, disclosure) goes there too.
 - `CONTEXT.md` points to `/app/data/tasks/<ID>/uploads/` ("read the policy first").
 - Verify from inside the container: `docker exec artex-artex-1 ls -la /app/data/tasks/<ID>/uploads/`.
