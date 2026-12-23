@@ -317,7 +317,7 @@ Reading rules: no absolute symlinks (materialize them as real files); plain host
 7. **Top/urgent leads go to `CONTEXT.md`.** A ranked "start here" list (host, route, why, owner skill) so the tester reads the best 20 rows first instead of the 6,940-lead file.
 8. **Scope policy goes into the task description** (and `CONTEXT.md` when the API will not accept a description change): in-scope, out-of-scope classes, rate rules, third-party rule, submission rule. The tester must not have to re-derive policy.
 
-### Measured example (a real estate)
+### Measured example (example)
 
 | Step | Number |
 |---|---:|
@@ -337,6 +337,27 @@ The 96k drop was third-party references, recorded - not assets of the target.
 - [ ] CONTEXT.md has the ranked urgent list
 - [ ] policy text in the task description and CONTEXT.md
 - [ ] `CHECKPOINT.json` covers the material
+
+## UPLOADS: THE POLICY LIVES IN THE TASK (mandatory)
+
+The tester must never have to guess the policy. Every task carries it inside `/app/data/tasks/<ID>/uploads/` (host: `<ARTEX_ROOT>/data/tasks/<ID>/uploads/`):
+
+```bash
+ID=<task id>
+UP="${ARTEX_ROOT:-$HOME/ARTEX}/data/tasks/$ID/uploads"
+sudo mkdir -p "$UP" && sudo chown "$(id -un):$(id -gn)" "$UP"
+cp "$CAMPAIGN/scope.md"          "$UP/scope.md"           # the human scope
+cp "$CAMPAIGN/state/scope.json"  "$UP/scope.json"         # the machine contract
+cp "$CAMPAIGN/02_program/"*      "$UP/" 2>/dev/null       # the program brief (txt/pdf)
+cp "$CAMPAIGN/00_memory/DECISIONS.md" "$UP/" 2>/dev/null  # the settled operator decisions
+```
+
+Rules:
+- Always: `scope.md`, `state/scope.json`, the program brief and `DECISIONS.md` (when present).
+- Anything else the operator ruled on (exclusions, rate rules, disclosure) goes there too.
+- `CONTEXT.md` points to `/app/data/tasks/<ID>/uploads/` ("read the policy first").
+- Verify from inside the container: `docker exec artex-artex-1 ls -la /app/data/tasks/<ID>/uploads/`.
+- Keep it in sync: if the scope changes after the task exists, re-copy and say so in `UNBLOCKED.md`.
 
 ## GATES
 
