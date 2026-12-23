@@ -169,6 +169,17 @@ Every goal must pass all six checks. `scripts/lint_goals.py --task <id>` enforce
 5. **Oracle**: the text states `success = <observable evidence>` (200 vs 403 with data, differential body, OOB callback, state change).
 6. **Skill marker**: `vulnclass` is present and exists in the skill catalogue (`arsenal-skills/skills`, `~/.config/opencode/skills`, `huntai/.claude/skills`).
 
+### DOCTRINE SUFFIX (hard, every goal)
+
+Every goal text ends with this exact sentence:
+
+> In the end only High/Critical is acceptable for the operator: a Medium/Low result is escalated or parked with a named hard gate and a reopen condition.
+
+- The lint runs on the final text (suffix included): a goal without the suffix is incomplete, not merely weaker.
+- A settled goal (state `met`) is immutable through the API: `PATCH` answers 409 "only an open goal can be edited". Rewrite before it settles, never fight the sign-off.
+- The generator that seeds goals must add the suffix itself (do not rely on the author remembering it).
+- If a goal cannot reach High/Critical, its text names the hard gate and the reopen condition - the suffix already demands both.
+
 Banned shapes, all seen in practice:
 
 - `Close or escalate every urgent <class> lead (urgency>=60): each needs a verdict row.` (bookkeeping)
