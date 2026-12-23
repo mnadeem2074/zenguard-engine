@@ -351,11 +351,11 @@ The 96k drop was third-party references, recorded - not assets of the target.
 
 ## UPLOADS: THE POLICY LIVES IN THE TASK (mandatory)
 
-The tester must never have to guess the policy. Every task carries it inside `/app/data/tasks/<ID>/uploads/` (host: `<ARTEX_ROOT>/data/tasks/<ID>/uploads/`):
+The tester must never have to guess the policy. Every task carries it inside `/app/data/tasks/<ID>/uploads/program_policy/` (host: `<ARTEX_ROOT>/data/tasks/<ID>/uploads/program_policy/`):
 
 ```bash
 ID=<task id>
-UP="${ARTEX_ROOT:-$HOME/ARTEX}/data/tasks/$ID/uploads"
+UP="${ARTEX_ROOT:-$HOME/ARTEX}/data/tasks/$ID/uploads/program_policy"
 sudo mkdir -p "$UP" && sudo chown "$(id -un):$(id -gn)" "$UP"
 cp "$CAMPAIGN/scope.md"          "$UP/scope.md"           # the human scope
 cp "$CAMPAIGN/state/scope.json"  "$UP/scope.json"         # the machine contract
@@ -371,8 +371,8 @@ Rules:
 - **The raw policy verbatim**: whatever the operator handed over at kick-off (the program page PDF, the policy HTML/text, the engagement letter). Never summarise, never reformat - the tester must read the original words. Keep the original file type and name (`program_brief.pdf` stays a PDF).
 - If the raw policy is only a URL, fetch and store it verbatim (`curl -L <url> -o uploads/policy.html`) and note the fetch date.
 - Anything else the operator ruled on (exclusions, rate rules, disclosure) goes there too.
-- `CONTEXT.md` points to `/app/data/tasks/<ID>/uploads/` ("read the policy first").
-- Verify from inside the container: `docker exec artex-artex-1 ls -la /app/data/tasks/<ID>/uploads/`.
+- `CONTEXT.md` points to `/app/data/tasks/<ID>/uploads/program_policy/` ("read the policy first").
+- Verify from inside the container: `docker exec artex-artex-1 ls -la /app/data/tasks/<ID>/uploads/program_policy/`.
 - Keep it in sync: if the scope changes after the task exists, re-copy and say so in `UNBLOCKED.md`.
 
 ## AUTOMATIC ENFORCEMENT CHECKLIST (never rely on memory)
@@ -391,7 +391,7 @@ ID=<task id>
 | 2 | Task exists | `curl -s -H "Authorization: Bearer $TOK" $API/api/tasks/$ID` | the task JSON |
 | 3 | Goals lint | `lint_goals.py --task $ID --url $API --token-file ~/.artex/token` | `violations=0` |
 | 4 | Scope + assets registered | `curl -s ... $API/api/tasks/$ID/coverage` | denominator equals the registered inventory |
-| 5 | Policy uploaded | `docker exec artex-artex-1 ls /app/data/tasks/$ID/uploads/` | scope.md, scope.json, brief, DECISIONS.md |
+| 5 | Policy uploaded | `docker exec artex-artex-1 ls /app/data/tasks/$ID/uploads/program_policy/` | scope.md, scope.json, brief, DECISIONS.md |
 | 6 | Reports dir writable | `docker exec artex-artex-1 sh -c "mkdir -p /app/data/tasks/$ID/reports && touch /app/data/tasks/$ID/reports/.t && rm /app/data/tasks/$ID/reports/.t"` | no error |
 | 7 | Agent tooling | SQL below | every agent `web_search=t`, `interactive_shell=t`, and one `agent_visibility` row for the MCP it needs |
 | 8 | Reporter disk-first + template pointer | `select position('/app/data/report-template.md' in template_text) ...` | > 0 |
