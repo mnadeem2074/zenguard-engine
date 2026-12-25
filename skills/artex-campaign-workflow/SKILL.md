@@ -218,7 +218,18 @@ Supporting gates/scripts: `report_gate.py` (finding must be terminal — `proven
 
 ---
 
-## HARD RULES
+## DEPTH CONTRACT
+
+| Phase | Work | Exit condition |
+|---|---|---|
+| 0. Policy | Read verbatim policy from `uploads/program_policy/`; name reward anchors, scope, excluded classes | Policy loaded, anchors listed |
+| 1. Recon | AIYZEN/ZenGuard discovery, surface mapping, evidence on disk; lossless handoff bundle | ARTEX task seeded via `artex-task-builder` with `[URGENT]` anchor goals and `lint_goals.py` violations=0 |
+| 2. ARTEX run | ARTEX testing/exploitation/verification/escalation/report preparation under our supervision; we intervene where needed | Findings/evidence/records returned; task state tracked |
+| 3. Re-verify | Take back findings/evidences/records; retest, reassemble fresh evidence, correct/strengthen facts and evidences with operator + AIYZEN/ZenGuard/OpenCode | No false positive survives; every claim OBSERVED or explicitly inferred |
+| 4. Report gates | `triage-validation` -> `verification-gate` -> `triage-audit` -> `report-director` -> platform derivation -> `evidence-pack`/`evidence-hygiene` -> `hostile-gate-runner` (`sandbox-triager-mock-run` + `hostile-gate-judge` + `hostile_gate.py`) -> `report-lifecycle` | All gates PASS; bundle promoted to `10_reports/ready_for_operator_review/<bundle>/` |
+| 5. Operator | Operator reviews, files, records verdict | `submitted/open` or `parked`, then `submitted/decided` |
+
+## IRON RULES
 
 1. **Recon only in the recon lane**: do not duplicate ARTEX's testing during recon rounds; after ARTEX returns, re-verification IS our job.
 2. **Never fabricate**: no invented request, response, number, control, file or status. Label evidence OBSERVED / DERIVED / INFERRED / HYPOTHESIS.
@@ -230,6 +241,14 @@ Supporting gates/scripts: `report_gate.py` (finding must be terminal — `proven
 8. **Quality over quantity**: one proven Critical/High beats ten questionable Mediums. Medium/Low are unfinished: escalate or park with a named hard gate + reopen condition.
 9. **All gates or no delivery**: a report that fails any gate is not ready for operator review.
 10. **Operator-only submission**: stop at `READY_FOR_OPERATOR_REVIEW`.
+
+## OUTPUT
+
+- Workflow state: `state/workflow/<target>/workflow.json` — one row per phase with `phase`, `owner`, `next_skill`, `evidence`, `gate_status`.
+- Handoff inputs: task directory `/app/data/tasks/<task_id>/` (`CONTEXT.md`, `GOALS.json`, `SCOPE.tsv`, `ASSETS.json`, `CHECKPOINT.json`, `uploads/program_policy/`).
+- ARTEX outputs pulled back: findings, facts, assets, raw evidence and draft reports under `/app/data/tasks/<task_id>/` and ARTEX PostgreSQL.
+- Re-verification outputs: fresh request/response evidence, corrected facts, updated reports.
+- Gate outputs for each delivered bundle under `10_reports/<bundle>/audit/`: `report_gate.tsv` and/or `hostile-gate.tsv`, `hostile.json`, `hostile-<finding>.json`, `sandbox-run-<finding>.json`; plus `10_reports/ready_for_operator_review/<bundle>/` (and later `submitted/open`, `submitted/decided` or `parked`) with `10_reports/INDEX.md` updated.
 
 ## RELATED SKILLS
 
@@ -246,9 +265,42 @@ Supporting gates/scripts: `report_gate.py` (finding must be terminal — `proven
 
 ---
 
+## INPUTS
+
+| Source | Take | Why |
+|---|---|---|
+| Policy | `/app/data/tasks/<task_id>/uploads/program_policy/` (verbatim scope.md, scope.json, program brief, DECISIONS.md) | Source of reward anchors, scope and exclusions |
+| Recon material | Task directory: `CONTEXT.md`, `GOALS.json`/`GOALS.md`, `SCOPE.tsv`/`scope.json`, `ASSETS.json`, `CHECKPOINT.json` | What was discovered and handed to ARTEX |
+| ARTEX state | Findings, facts, assets, intents, worker traces in ARTEX PostgreSQL | What ARTEX tested and what it claims |
+| ARTEX evidence | `/app/data/tasks/<task_id>/i*/`, `/app/data/tasks/<task_id>/reports/`, raw request/response captures | Verbatim proof and reproduction material |
+| Campaign state | `state/escalations.jsonl`, `state/findings.jsonl`, `state/scope.json`, `10_reports/` | Re-verification ledger and report bundles |
+
+## ROUTING AND BOUNDARY
+
+**This skill owns:** the end-to-end contract between AIYZEN/ZenGuard recon, ARTEX testing under our supervision, pull-back and re-verification, the report pipeline/gates, and the operator-only submission boundary.
+
+**It does not:** replace the specialist skills. Each step is executed by the skill below and its artifact is the handoff.
+
+Planner output: `state/workflow/<target>/workflow.json` (phase, owner, next_skill, evidence refs).
+
+| route | target |
+|---|---|
+| need to build/repair/seed the ARTEX task, policy upload, `[URGENT]` goals | `artex-task-builder` |
+| scope conflict or policy ambiguity | `scope-policy` |
+| recon corpus thin / missing hosts, JS, APIs | `asset-harvest`, `host-coverage`, `url-js-harvest`, `api-recon`, `recon-ledger` |
+| ARTEX finding needs escalation / reward-anchor pivot | `cross-company-impact-matrix`, `total-kill`, `chain-hunt`, `escalation-on-landing`, `escalation-thinking`, `expansion-loop`, `bug-chaining`, `what-did-imiss` |
+| finding proof is incomplete / re-verification | `verification-gate`, `triage-validation`, `evidence-pack`, `evidence-hygiene` |
+| write or audit the base report | `report-director` |
+| derive platform submission | `hackerone-report`, `bugcrowd-report`, `redteam-report-template`, `zendesk-report` |
+| final hostile gate | `hostile-gate-runner`, `sandbox-triager-mock-run`, `hostile-gate-judge` |
+| promote to operator review / record filing or verdict | `report-lifecycle` |
+| campaign is drifting or needs role clarity | `campaign-autopilot`, `agent-roles`, `advisor-consult` |
+
+---
+
 ## HANDOFF (mandatory)
 
 1. **Hub / Obsidian (auto-synced)** - the hub must reflect this skill's result before you yield. Run `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/.aiyzen/scripts ] && echo $HOME/.aiyzen || echo $HOME/arsenal-skills )}"/scripts/skill_sync.py --target <t>` (the `vault-autosync` plugin also runs it on stop/session-idle, so it updates without being told). It writes the node to [[Work Hub]] and [[Targets/<target>/...]] with provenance (source + evidence). If a run ends without this, the NEXT skill's start gate `vault_guard.py` fails with an ERROR and a HINT to run skill_sync.
 2. **AIYZEN-HUB (auto: full VAULT-TREE feed, ALL backends)** - before yielding run `aiyzen-hub feed <t>` (fallback `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/.aiyzen/scripts ] && echo $HOME/.aiyzen || echo $HOME/arsenal-skills )}"/scripts/hub_all.py --target <t>`). It aggregates this skill's output into `state/leads.jsonl` + [[Targets/<target>/Leads Hub]] and mirrors the FULL vault TREE (dirs + every note) to EVERY hub: PRIMARY = Obsidian vault + SilverBullet desktop (space = same vault, zero-copy) + SilverBullet web mirror; MIRRORS = SiYuan doc tree, Trilium tree; plus Neo4j ingest+paths, hub app, HackMap - so each one can build its own nodes and interconnect. The feed is IDEMPOTENT: it reuses the existing notebook/parent/note set and rebuilds children, never appends duplicates. Every 5 test rounds the loop re-runs it. No lead stays only in chat.
 **MANDATORY on every run (any session, after any restart):** DISK-FIRST - write `state/tests/<skill>/report.md` + `report.json` + `raw/` BEFORE feeding; every download goes to disk. LOOP - in a category loop call `category_loop.py next/advance`; a silent/failed subagent = round zero (rerun on another free model). MONITOR - after each landing run `loop_monitor.py --target <t>` (exit 1 = anomaly + hint) and `lead_categorizer.py --target <t>` for new leads. DIRECTION - persist every verdict/gate/next lever with `direction_note.py --target <t> "<note>"` (vault Direction.md) and link leads via `--lead <id>`. ESCALATE - total-kill standard: keep every finding open until Critical/P1; Medium/Low are unfinished. A close needs two different-premise loops + a named gate; quality over quantity (one proven Critical over ten Mediums); set `total_kill: true` in findings.jsonl only when proven; log every attempt with `escalation_log.py` (premise/test/result/gate) or it did not happen. TOP - read `Brain/TOP.md` (or `hub_store.py --top`) first: ranked findings, escalation gaps, chains, coverage; ADVISOR - operator-invoked only: run `aiyzen advisor --project <task dir>` when the operator asks, then consume its .json actionable_leads; never auto-launch or daemonize it. SUBQ COUNCIL - the hourly subq-council tick (Savant 1.4 full-snapshot survey + Snap 1.3 top-10 decision) reads this handoff's hub/brain/state; on the operator's `subq tick` or the hourly automation run `scripts/subq_sync.py --project <dir>` (no-op when the snapshot hash is unchanged, `--now` forces). BRAIN - run `hub_feeder.py --target <t> --ensure` (starts the background DB feeder) then `--once` to sync now; the per-project DB lives inside the vault (`<vault>/Brain/hub.kuzu` + `hub.duckdb`) and auto-derives findings, escalation gaps, blast radius, chain candidates, coverage gaps and what-did-i-miss notes.
-3. **Next owner** - `campaign-autopilot` has FULL read access to the whole campaign directory (`state/`, `urls/`, `mine/`, `recon/`, `findings/`, `audit/`, evidence) AND the AIYZEN-HUB state (`state/leads.jsonl`, `state/lead_graph.json`, `state/neo4j_paths.json`, [[Targets/<target>/Leads Hub]]) before it starts - never a slice. Fallback owner is `campaign-autopilot` if the primary cannot run; route on the typed row (`next_skill`).
+3. **Next owner** - `artex-task-builder` has FULL read access to the whole campaign directory (`state/`, `urls/`, `mine/`, `recon/`, `findings/`, `audit/`, evidence) AND the AIYZEN-HUB state (`state/leads.jsonl`, `state/lead_graph.json`, `state/neo4j_paths.json`, [[Targets/<target>/Leads Hub]]) before it starts - never a slice. Fallback owner is `campaign-autopilot` if the primary cannot run; route on the typed row (`next_skill`).
