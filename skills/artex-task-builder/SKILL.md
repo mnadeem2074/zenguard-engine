@@ -162,7 +162,7 @@ A goal is a final, verifiable deliverable, not a to-do note. One goal = one prov
 
 Every goal must pass all six checks. `scripts/lint_goals.py --task <id>` enforces them and exits non-zero on any violation.
 
-1. **Verb-led**: starts with Prove, Deliver, Triage, Chain, Close, Rebuild, Inventory, Map, Rank, Drive, Build, Normalize, Enumerate, Trace, Replay, Break, Extract, Test.
+1. **Verb-led**: starts with Prove, Deliver, Triage, Chain, Close, Rebuild, Inventory, Map, Rank, Drive, Build, Normalize, Enumerate, Trace, Replay, Break, Extract, Test. Reward-anchor goals may be prefixed with the exact marker `[URGENT] ` (see URGENT FOCUS below); the verb follows the marker.
 2. **Concrete surface**: the text contains a real route, path, parameter, file or port from a lead row (`/api/...`, `?p=`, `.json`, `.apk`, `.ipa`, `/mcp`, `:port`, `wss://host/path`). A host name alone fails this check.
 3. **One outcome**: no alternatives ("authz, replay or attestation", "unsigned or replayable", "mass assignment, verb tampering or BOLA"). Pick the single strongest test.
 4. **Control**: the text names a benign or owner control ("with a control", "owner control", "without the attacker capability", "benign control").
@@ -179,6 +179,48 @@ Every goal text ends with this exact sentence:
 - A settled goal (state `met`) is immutable through the API: `PATCH` answers 409 "only an open goal can be edited". Rewrite before it settles, never fight the sign-off.
 - The generator that seeds goals must add the suffix itself (do not rely on the author remembering it).
 - If a goal cannot reach High/Critical, its text names the hard gate and the reopen condition - the suffix already demands both.
+
+### URGENT FOCUS: reward anchors from the program policy PDF (hard, every task build)
+
+Whenever a task's goals are built, the FIRST goals come from the program's own reward anchors/categories, read from the exact verbatim policy copy in `uploads/program_policy/` (the original PDF/text, never a summary):
+
+**IN-SCOPE ASSET = REWARD ANCHOR.** The policy may never literally use the words "reward anchor" - never conclude "there are no reward anchors". A reward anchor is:
+- every asset, host, URL, app, API or product in the policy's in-scope / eligible-asset list;
+- every security mechanism, feature or surface the policy names directly (e.g. client-side crypto, ZK, federation, E2EE);
+- every impact category in the policy's payout scale and severity ratings (highest paying band first).
+- **Ownership catch-all:** policies often end the in-scope list with a row such as "any host verified to be owned and maintained by the target" (or "all assets owned by the company"). Every asset verified to be owned, operated or maintained by the target is an anchor with the same priority; cite the ownership evidence (DNS, TLS cert, WHOIS/RDAP, redirect chain, app publisher, parent/subsidiary/acquired relationship).
+- **Exclusions apply exactly as written:** a third-party-hosted property excluded unless it leads to a main-website vulnerability is chain-only, never a standalone anchor; state the main-site consequence instead.
+
+1. Read the policy's payout scale / severity ratings (impact categories, the top-band and next-band examples). **Look specifically at the policy's highest-paying examples** - policies often describe them by name (for example "XSS which bypasses CSP", arbitrary code execution, auth bypass, arbitrary database queries, sensitive data access). Every such highest-paying example gets its own DEDICATED, FOCUSED `[URGENT]` goal on the named surface - never fold it into a general goal. Then list every anchor the program actually pays for, ranked highest payout band first (the policy's top-severity examples first, then the next band).
+1b. **BOTTOM LINE: every in-scope asset is tested first, urgently.** The whole point of `[URGENT]` is that every in-scope asset and every reward premise the policy names is tested FIRST - before any indirect/affiliate work, and long before any anchor goal is allowed to close.
+2. Launch one DEDICATED goal per anchor, with the literal marker `[URGENT]` as the first word of the goal text:
+
+   `[URGENT] Prove <anchor outcome> on <named surface> with <exact test>, a <benign control>; success = <evidenced outcome>. <DOCTRINE SUFFIX>`
+
+3. The marker is exact: `[URGENT] ` - square brackets, capital letters, followed by the verb. The planner reads the goal list; this marker is how it is told to pick these goals first.
+4. One anchor = one goal. Never bundle two anchors in one goal, and never skip an anchor because the surface looks hard: when it cannot be proven now, the goal text names the hard gate and the reopen condition (the doctrine suffix already demands both).
+5. **Broad anchor goals, slow to close - a `[URGENT]` goal must never close quickly as a closed-negative.** Write a reward-anchor goal to cover the WHOLE anchor - every asset, endpoint, parameter, identity, method, state, timing, encoding and host/asset variant the policy names - not one request. One negative result on one premise NEVER closes an anchor goal: mutate the premise (actor, tenant, parameter, method, endpoint, state, timing, encoding, host/asset) and test again. Every named asset and every premise gets its own attempt before the goal is parked; park it only after at least two distinct-premise loops, a named hard gate, a gate owner and a reopen condition. A closed-negative on a single premise is a defect, not a result.
+6. **Non-anchor findings pivot to anchors, never dropped.** Turn each non-anchor finding into a path to a reward anchor through shared infrastructure/identity (origin IP/ASN/hosting, Cloudflare/DNS/certificates, IdP/SSO/OAuth/JWT secret, codebase/API/CI-CD, DB/storage, parent/subsidiary/acquired/partner relationship, any credential/token/session leaked on one asset replayed against an anchor). Record every pivot attempt with link, test, observed result and gate.
+7. After the `[URGENT]` anchors, add the remaining goals (per-class tests, coverage, deliverables, chains) in normal form.
+8. `lint_goals.py` accepts the `[URGENT] ` prefix before the verb. A task whose reward anchors do not each have a `[URGENT]` goal is an incomplete task build.
+
+**Global prompt enforcement (all agents, all tasks).** The `[URGENT] ` marker is only text until the agents' prompts carry the rule (ARTEX code has no special `[URGENT]` handler). Append the reward-anchor doctrine block (marker `ARTEX-REWARD-ANCHOR-DOCTRINE-V1`, including the ownership catch-all paragraph `ARTEX-REWARD-ANCHOR-OWNERSHIP-CATCHALL-V1`) to ALL enabled agent prompts through the ARTEX API:
+
+```bash
+TOK=$(cat ~/.artex/token 2>/dev/null || cat ~/.config/artex/token)
+curl -s -H "Authorization: Bearer $TOK" http://localhost:8787/api/agents                 # 13 agents
+curl -s -H "Authorization: Bearer $TOK" http://localhost:8787/api/agents/planner/prompts # backup versions first
+curl -s -X PUT -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
+  -d '{"template":"<old + block>","note":"ARTEX-REWARD-ANCHOR-DOCTRINE-V1"}' \
+  http://localhost:8787/api/agents/planner/prompt
+```
+
+- The block must be idempotent: skip an agent whose current prompt already contains the marker.
+- Templates are Go `text/template` with a variable allowlist: any `{{...}}` in the block fails the PUT with 400.
+- Backup every current prompt to disk (version, sha256, text) before editing; record the new version numbers.
+- The prompts are GLOBAL (one `agents` table serves every task on the ARTEX install).
+- Install a guard (cron, e.g. every 30 min) that checks both markers on every enabled agent prompt and re-appends when missing: a concurrent UI save based on an older version silently drops the appended block.
+- Keep the same block at `/app/skill-sync/ARTEX_REWARD_ANCHOR_DOCTRINE.md` with a pointer in `/app/skill-sync/ARTEX_DOCTRINE.md` (host source `$ARTEX_ROOT/skill-sync/`).
 
 Banned shapes, all seen in practice:
 
@@ -265,6 +307,7 @@ Rules for filling it:
 4. `control` is mandatory: no finding without it.
 5. `gate` is mandatory when blocked; never leave a goal silently stuck.
 6. Family coverage: at least one goal per family that the project can support, and never two goals with the same text.
+7. Reward-anchor goals (one per anchor: every in-scope asset from the policy's in-scope list, including the ownership catch-all, plus every mechanism and payout band) start with the exact marker `[URGENT] ` in `text`; the planner picks them first. Write them BROAD (the whole anchor - every asset/premise the policy names), never one request, so one negative premise does not close them. See URGENT FOCUS above.
 
 Lint before adding:
 - starts with a verb (Prove/Deliver/Triage/Close/Rebuild/Chain)?
@@ -354,7 +397,7 @@ The 96k drop was third-party references, recorded - not assets of the target.
 The tester must never have to guess the policy. Every task carries it inside `/app/data/tasks/<ID>/uploads/program_policy/` (host: `<ARTEX_ROOT>/data/tasks/<ID>/uploads/program_policy/`):
 
 ```bash
-ID=<task id>
+ID="<task id>"
 UP="${ARTEX_ROOT:-$HOME/ARTEX}/data/tasks/$ID/uploads/program_policy"
 sudo mkdir -p "$UP" && sudo chown "$(id -un):$(id -gn)" "$UP"
 cp "$CAMPAIGN/scope.md"          "$UP/scope.md"           # the human scope
@@ -382,12 +425,12 @@ Every task build runs these; each line has a command and an expected result.
 ```bash
 API=${ARTEX_URL:-http://127.0.0.1:8787}; ARTEX_ROOT=${ARTEX_ROOT:-$HOME/ARTEX}
 TOK=$(cat ~/.artex/token 2>/dev/null || cat ~/.config/artex/token)
-ID=<task id>
+ID="<task id>"
 ```
 
 | # | Check | Command | Expected |
 |---|---|---|---|
-| 1 | API answers | `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOK" $API/api/tasks` | `200` |
+| 1 | API answers | `curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOK" $API/api/tasks` | 200 OK |
 | 2 | Task exists | `curl -s -H "Authorization: Bearer $TOK" $API/api/tasks/$ID` | the task JSON |
 | 3 | Goals lint | `lint_goals.py --task $ID --url $API --token-file ~/.artex/token` | `violations=0` |
 | 4 | Scope + assets registered | `curl -s ... $API/api/tasks/$ID/coverage` | denominator equals the registered inventory |
@@ -396,6 +439,9 @@ ID=<task id>
 | 7 | Agent tooling | SQL below | every agent `web_search=t`, `interactive_shell=t`, and one `agent_visibility` row for the MCP it needs |
 | 8 | Reporter disk-first + template pointer | `select position('/app/data/report-template.md' in template_text) ...` | > 0 |
 | 9 | Planner anchor-first | `select position('ANCHOR EXHAUSTION' in template_text) ...` | > 0 |
+| 9b | Reward-anchor doctrine in EVERY enabled agent prompt | `docker exec artex-postgres-1 psql -U artex -d artex -t -A -c "select count(*) from agents a join agent_prompts p on p.id=a.current_prompt_id where a.enabled and position('ARTEX-REWARD-ANCHOR-DOCTRINE-V1' in p.template_text)>0 and position('ARTEX-REWARD-ANCHOR-OWNERSHIP-CATCHALL-V1' in p.template_text)>0;"` | equals `select count(*) from agents where enabled;` |
+| 9c | `[URGENT] ` goals exist per reward anchor | `curl -s -H "Authorization: Bearer $TOK" $API/api/tasks/$ID/goals` | every reward anchor has a goal whose text starts with `[URGENT] ` |
+| 9d | Prompt guard cron installed | `crontab -l | grep ensure_reward_anchor_doctrine` | present (re-appends markers if a UI save/reset drops them) |
 | 10 | P1 enforcer armed | `select agent_key, tool_names from agent_triggers;` | `p1enforcer` on `update_finding_report` |
 | 11 | Doctor / readiness | `ready.py`, `loop_monitor.py --target <t>` | rc 0 |
 | 12 | Checkpoint | `CHECKPOINT.json` with bytes + sha256 | present |
@@ -411,7 +457,9 @@ SELECT a.id, 'mcp', <mcp server id>, '', true FROM agents a ON CONFLICT DO NOTHI
 Known platform facts (do not rediscover them):
 
 - The task **description and goal are immutable through the API** (`task_metadata.go`): PATCH accepts name, pinned, plan_quiet_mode, target_gate, turbo. Update the name; if the operator insists on a new description, update the DB row and restart `artex-artex-1`.
-- Agent prompts and tool grants are DB-backed: `agents`, `agent_prompts` (versioned; `current_prompt_id`), `agent_triggers`, `tools.agents` (jsonb list of agent keys), `agent_visibility` (MCP per agent).
+- Agent prompts and tool grants are DB-backed: `agents`, `agent_prompts` (versioned; `current_prompt_id`), `agent_triggers`, `tools.agents` (jsonb list of agent keys), `agent_visibility` (MCP per agent). `PUT /api/agents/{key}/prompt` with `{"template","note"}` saves a new version and sets `current_prompt_id`; `POST /api/agents/{key}/prompt/preview` renders it. Prompts are global across tasks.
+- Operation constraints: `POST /api/tasks/{id}/constraints` `{"kind":"allow"|"deny","text":"..."}` appends a highest-priority `[Operation constraints ...]` block to the planner system prompt (`constraints_inject_planner` default true; `constraints_inject_worker` default false). They are prompt context only and do not notify the planner.
+- `/app/skill-sync` is baked into the image; host source is `$ARTEX_ROOT/skill-sync/`.
 - The report template lives at `/app/data/report-template.md` (host `$ARTEX_ROOT/data/report-template.md`), not embedded in the prompt.
 - `~/.artex/token` may be absent; the MCP bridge keeps the same token at `~/.config/artex/token`.
 - The task directory is root-owned: `sudo mkdir` + `sudo chown $USER` (passwordless sudo on this host).
@@ -419,7 +467,7 @@ Known platform facts (do not rediscover them):
 ## GATES
 
 - G1 task row exists and the folder id matches the task id.
-- G2 goal list is non-trivial: every goal names a surface, a test and a success condition; no "sample next N" goal remains.
+- G2 goal list is non-trivial: every goal names a surface, a test and a success condition; no "sample next N" goal remains; every policy highest-paying example has its own dedicated `[URGENT] ` goal and every in-scope asset is covered by an anchor goal.
 - G3 scope and assets are registered; `coverage` returns a denominator that includes the real in-scope surface.
 - G4 `CONTEXT.md`, `GOALS.md/json`, `CHECKPOINT.json` exist; checkpoint has sha256.
 - G5 blockers archived (not deleted) with a recorded reason.
@@ -455,7 +503,7 @@ Next owner is `report-lifecycle` once ARTEX produces findings, or `scope-policy`
 
 ## HANDOFF (mandatory)
 
-1. **Hub / Obsidian (auto-synced)** - the hub must reflect this skill's result before you yield. Run `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/.aiyzen/scripts ] && echo $HOME/.aiyzen || echo $HOME/arsenal-skills )}"/scripts/skill_sync.py --target <t>` (the `vault-autosync` plugin also runs it on stop/session-idle, so it updates without being told). It writes the node to [[Work Hub]] and [[Targets/<target>/...]] with provenance (source + evidence). If a run ends without this, the NEXT skill's start gate `vault_guard.py` fails with an ERROR and a HINT to run skill_sync.
-2. **AIYZEN-HUB (auto: full VAULT-TREE feed, ALL backends)** - before yielding run `aiyzen-hub feed <t>` (fallback `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/.aiyzen/scripts ] && echo $HOME/.aiyzen || echo $HOME/arsenal-skills )}"/scripts/hub_all.py --target <t>`). It aggregates this skill's output into `state/leads.jsonl` + [[Targets/<target>/Leads Hub]] and mirrors the FULL vault TREE (dirs + every note) to EVERY hub: PRIMARY = Obsidian vault + SilverBullet desktop (space = same vault, zero-copy) + SilverBullet web mirror; MIRRORS = SiYuan doc tree, Trilium tree; plus Neo4j ingest+paths, hub app, HackMap - so each one can build its own nodes and interconnect. The feed is IDEMPOTENT: it reuses the existing notebook/parent/note set and rebuilds children, never appends duplicates. Every 5 test rounds the loop re-runs it. No lead stays only in chat.
+1. **Hub / Obsidian (auto-synced)** - the hub must reflect this skill's result before you yield. Run `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/arsenal-skills/scripts ] && echo $HOME/arsenal-skills || echo $HOME/.aiyzen )}"/scripts/skill_sync.py --target <t>` (the `vault-autosync` plugin also runs it on stop/session-idle, so it updates without being told). It writes the node to [[Work Hub]] and [[Targets/<target>/...]] with provenance (source + evidence). If a run ends without this, the NEXT skill's start gate `vault_guard.py` fails with an ERROR and a HINT to run skill_sync.
+2. **AIYZEN-HUB (auto: full VAULT-TREE feed, ALL backends)** - before yielding run `aiyzen-hub feed <t>` (fallback `python3 "${AIYZEN_ROOT:-$( [ -d $HOME/arsenal-skills/scripts ] && echo $HOME/arsenal-skills || echo $HOME/.aiyzen )}"/scripts/hub_all.py --target <t>`). It aggregates this skill's output into `state/leads.jsonl` + [[Targets/<target>/Leads Hub]] and mirrors the FULL vault TREE (dirs + every note) to EVERY hub: PRIMARY = Obsidian vault + SilverBullet desktop (space = same vault, zero-copy) + SilverBullet web mirror; MIRRORS = SiYuan doc tree, Trilium tree; plus Neo4j ingest+paths, hub app, HackMap - so each one can build its own nodes and interconnect. The feed is IDEMPOTENT: it reuses the existing notebook/parent/note set and rebuilds children, never appends duplicates. Every 5 test rounds the loop re-runs it. No lead stays only in chat.
 **MANDATORY on every run (any session, after any restart):** DISK-FIRST - write `state/tests/<skill>/report.md` + `report.json` + `raw/` BEFORE feeding; every download goes to disk. LOOP - in a category loop call `category_loop.py next/advance`; a silent/failed subagent = round zero (rerun on another free model). MONITOR - after each landing run `loop_monitor.py --target <t>` (exit 1 = anomaly + hint) and `lead_categorizer.py --target <t>` for new leads. DIRECTION - persist every verdict/gate/next lever with `direction_note.py --target <t> "<note>"` (vault Direction.md) and link leads via `--lead <id>`. ESCALATE - total-kill standard: keep every finding open until Critical/P1; Medium/Low are unfinished. A close needs two different-premise loops + a named gate; quality over quantity (one proven Critical over ten Mediums); set `total_kill: true` in findings.jsonl only when proven; log every attempt with `escalation_log.py` (premise/test/result/gate) or it did not happen. TOP - read `Brain/TOP.md` (or `hub_store.py --top`) first: ranked findings, escalation gaps, chains, coverage; ADVISOR - operator-invoked only: run `aiyzen advisor --project <task dir>` when the operator asks, then consume its .json actionable_leads; never auto-launch or daemonize it. SUBQ COUNCIL - the hourly subq-council tick (Savant 1.4 full-snapshot survey + Snap 1.3 top-10 decision) reads this handoff's hub/brain/state; on the operator's `subq tick` or the hourly automation run `scripts/subq_sync.py --project <dir>` (no-op when the snapshot hash is unchanged, `--now` forces). BRAIN - run `hub_feeder.py --target <t> --ensure` (starts the background DB feeder) then `--once` to sync now; the per-project DB lives inside the vault (`<vault>/Brain/hub.kuzu` + `hub.duckdb`) and auto-derives findings, escalation gaps, blast radius, chain candidates, coverage gaps and what-did-i-miss notes.
 3. **Next owner** - `report-lifecycle` has FULL read access to the whole campaign directory (`state/`, `urls/`, `mine/`, `recon/`, `findings/`, `audit/`, evidence) AND the AIYZEN-HUB state (`state/leads.jsonl`, `state/lead_graph.json`, `state/neo4j_paths.json`, [[Targets/<target>/Leads Hub]]) before it starts - never a slice. Fallback owner is `campaign-autopilot` if the primary cannot run; route on the typed row (`next_skill`).
